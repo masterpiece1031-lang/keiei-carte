@@ -1,0 +1,522 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>経営カルテ — 吉村税理士事務所</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.js"></script>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  :root {
+    --bg: #ffffff; --bg2: #f7f6f2; --bg3: #f1f0eb;
+    --text: #1a1a19; --text2: #73726c; --text3: #9c9a92;
+    --border: rgba(0,0,0,0.1); --border2: rgba(0,0,0,0.15);
+    --blue: #378ADD; --blue-bg: #E6F1FB; --blue-text: #0C447C;
+    --green: #1D9E75; --green-bg: #E1F5EE; --green-text: #085041;
+    --amber: #BA7517; --amber-bg: #FAEEDA; --amber-text: #633806;
+    --red: #E24B4A; --red-bg: #FCEBEB; --red-text: #791F1F;
+    --radius: 8px; --radius-lg: 12px;
+    --shadow: 0 1px 3px rgba(0,0,0,0.08);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #1c1c1a; --bg2: #252523; --bg3: #2e2e2b;
+      --text: #e8e6dc; --text2: #9c9a92; --text3: #73726c;
+      --border: rgba(255,255,255,0.1); --border2: rgba(255,255,255,0.15);
+      --blue-bg: #0c2a45; --blue-text: #85B7EB;
+      --green-bg: #052e1f; --green-text: #5DCAA5;
+      --amber-bg: #2e1f04; --amber-text: #EF9F27;
+      --red-bg: #2e0a0a; --red-text: #F09595;
+    }
+  }
+  body { font-family: -apple-system, BlinkMacSystemFont, 'Hiragino Kaku Gothic ProN', 'Noto Sans JP', sans-serif; background: var(--bg3); color: var(--text); font-size: 14px; line-height: 1.6; }
+  .app { max-width: 1100px; margin: 0 auto; padding: 1.5rem 1rem; }
+  /* Header */
+  .header { display: flex; align-items: center; justify-content: space-between; background: var(--bg); border: 0.5px solid var(--border); border-radius: var(--radius-lg); padding: 1rem 1.5rem; margin-bottom: 1rem; box-shadow: var(--shadow); }
+  .header-left .firm { font-size: 11px; color: var(--text2); margin-bottom: 3px; letter-spacing: .04em; }
+  .header-left .company { font-size: 18px; font-weight: 600; color: var(--text); }
+  .header-right { display: flex; gap: 6px; }
+  .period-btn { padding: 5px 12px; font-size: 12px; border: 0.5px solid var(--border2); border-radius: 20px; background: transparent; color: var(--text2); cursor: pointer; }
+  .period-btn.active { background: var(--bg2); color: var(--text); font-weight: 500; }
+  /* Tabs */
+  .tabs { display: flex; background: var(--bg); border: 0.5px solid var(--border); border-radius: var(--radius-lg); padding: 4px; margin-bottom: 1rem; gap: 2px; box-shadow: var(--shadow); }
+  .tab { flex: 1; padding: 8px 12px; font-size: 13px; border: none; background: transparent; color: var(--text2); cursor: pointer; border-radius: calc(var(--radius-lg) - 2px); transition: all .15s; white-space: nowrap; }
+  .tab.active { background: var(--bg2); color: var(--text); font-weight: 500; }
+  /* Cards */
+  .card { background: var(--bg); border: 0.5px solid var(--border); border-radius: var(--radius-lg); padding: 1rem 1.25rem; box-shadow: var(--shadow); }
+  .card-title { font-size: 11px; font-weight: 600; color: var(--text2); text-transform: uppercase; letter-spacing: .06em; margin-bottom: .875rem; }
+  /* KPI Row */
+  .kpi-row { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; margin-bottom: 1rem; }
+  .kpi { background: var(--bg); border: 0.5px solid var(--border); border-radius: var(--radius-lg); padding: 14px 16px; box-shadow: var(--shadow); }
+  .kpi-label { font-size: 11px; color: var(--text2); margin-bottom: 6px; }
+  .kpi-value { font-size: 22px; font-weight: 600; color: var(--text); line-height: 1; }
+  .kpi-sub { font-size: 11px; margin-top: 5px; }
+  .up { color: var(--green); } .dn { color: var(--red); } .fl { color: var(--text2); } .warn { color: var(--amber); }
+  /* Grid layouts */
+  .grid-2-1 { display: grid; grid-template-columns: 2fr 1fr; gap: 1rem; margin-bottom: 1rem; }
+  .grid-1-1 { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; margin-bottom: 1rem; }
+  .grid-3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 1rem; margin-bottom: 1rem; }
+  /* Health grid */
+  .health-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
+  .health-item .h-label { font-size: 11px; color: var(--text2); margin-bottom: 4px; }
+  .health-item .h-bar-wrap { height: 5px; background: var(--bg3); border-radius: 3px; overflow: hidden; margin-bottom: 4px; }
+  .health-item .h-bar { height: 100%; border-radius: 3px; transition: width .4s; }
+  .health-item .h-value { font-size: 13px; font-weight: 600; }
+  /* Alert list */
+  .alert-list { display: flex; flex-direction: column; gap: 8px; }
+  .alert-row { display: flex; align-items: flex-start; gap: 8px; font-size: 12px; color: var(--text2); line-height: 1.5; }
+  .alert-dot { width: 7px; height: 7px; border-radius: 50%; flex-shrink: 0; margin-top: 4px; }
+  /* Sliders */
+  .slider-row { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; }
+  .slider-label { font-size: 12px; color: var(--text2); width: 130px; flex-shrink: 0; }
+  .slider-row input[type=range] { flex: 1; accent-color: var(--blue); }
+  .slider-val { font-size: 13px; font-weight: 600; color: var(--text); min-width: 52px; text-align: right; }
+  /* Tax items */
+  .tax-item { display: flex; align-items: center; gap: 14px; padding: 13px 16px; border: 0.5px solid var(--border); border-radius: var(--radius-lg); margin-bottom: 8px; background: var(--bg); }
+  .tax-month { font-size: 24px; font-weight: 600; min-width: 54px; color: var(--text); text-align: center; }
+  .tax-info { flex: 1; }
+  .tax-name { font-size: 13px; font-weight: 600; color: var(--text); }
+  .tax-desc { font-size: 11px; color: var(--text2); margin-top: 2px; }
+  .tax-amount { font-size: 17px; font-weight: 600; }
+  .tax-total { background: var(--bg2); border-radius: var(--radius-lg); padding: 16px; display: flex; justify-content: space-between; align-items: center; margin-bottom: 1rem; }
+  /* Benchmark */
+  .industry-btns { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 1rem; }
+  .ind-btn { padding: 6px 14px; font-size: 12px; border: 0.5px solid var(--border2); border-radius: 20px; background: transparent; color: var(--text2); cursor: pointer; transition: all .15s; }
+  .ind-btn.active { background: var(--blue-bg); color: var(--blue-text); border-color: var(--blue); }
+  .bm-row { display: flex; align-items: center; gap: 10px; margin-bottom: 14px; }
+  .bm-label { font-size: 12px; color: var(--text2); width: 115px; flex-shrink: 0; }
+  .bm-track { flex: 1; position: relative; height: 30px; }
+  .bm-bg { position: absolute; top: 11px; left: 0; right: 0; height: 8px; background: var(--bg3); border-radius: 4px; }
+  .bm-zone { position: absolute; top: 11px; height: 8px; }
+  .bm-pin { position: absolute; top: 5px; width: 20px; height: 20px; border-radius: 50%; border: 2.5px solid var(--bg); transform: translateX(-50%); z-index: 2; }
+  .bm-mid { position: absolute; top: 8px; width: 1.5px; height: 14px; background: var(--text3); opacity: .5; }
+  .bm-val { font-size: 12px; font-weight: 600; min-width: 90px; text-align: right; }
+  /* Legend */
+  .legend { display: flex; flex-wrap: wrap; gap: 10px; font-size: 11px; color: var(--text2); margin-bottom: 8px; }
+  .legend-sq { width: 8px; height: 8px; border-radius: 2px; display: inline-block; margin-right: 3px; vertical-align: middle; }
+  /* AI button */
+  .ai-btn { width: 100%; padding: 10px; font-size: 13px; border: 0.5px solid var(--blue); border-radius: var(--radius-lg); background: transparent; color: var(--blue-text); cursor: pointer; margin-top: 10px; transition: background .15s; }
+  .ai-btn:hover { background: var(--blue-bg); }
+  /* CSV area */
+  .csv-label { font-size: 12px; color: var(--text2); margin-bottom: 6px; }
+  textarea { width: 100%; height: 90px; font-size: 11px; font-family: monospace; background: var(--bg2); border: 0.5px solid var(--border2); border-radius: var(--radius); padding: 8px; color: var(--text); resize: vertical; }
+  .csv-btn { margin-top: 6px; padding: 7px 18px; font-size: 12px; border: 0.5px solid var(--border2); border-radius: var(--radius); background: transparent; color: var(--text); cursor: pointer; }
+  .csv-btn:hover { background: var(--bg2); }
+  @media (max-width: 768px) {
+    .kpi-row { grid-template-columns: repeat(2, 1fr); }
+    .grid-2-1, .grid-1-1, .grid-3 { grid-template-columns: 1fr; }
+  }
+</style>
+</head>
+<body>
+<div class="app">
+
+  <!-- Header -->
+  <div class="header">
+    <div class="header-left">
+      <div class="firm">吉村税理士事務所 — 経営カルテ</div>
+      <div class="company">株式会社サンプル商事　2026年3月期</div>
+    </div>
+    <div class="header-right">
+      <button class="period-btn active">月次</button>
+      <button class="period-btn">累計</button>
+      <button class="period-btn">前年比</button>
+    </div>
+  </div>
+
+  <!-- Tabs -->
+  <div class="tabs">
+    <button class="tab active" onclick="showTab('t1',this)">経営現況</button>
+    <button class="tab" onclick="showTab('t2',this)">将来予測</button>
+    <button class="tab" onclick="showTab('t3',this)">税金カレンダー</button>
+    <button class="tab" onclick="showTab('t4',this)">業種ベンチマーク</button>
+  </div>
+
+  <!-- ===== TAB 1 ===== -->
+  <div id="t1">
+    <div class="kpi-row">
+      <div class="kpi"><div class="kpi-label">売上高</div><div class="kpi-value">¥1,240万</div><div class="kpi-sub up">▲ 前月比 +8.2%</div></div>
+      <div class="kpi"><div class="kpi-label">粗利率</div><div class="kpi-value">38.5%</div><div class="kpi-sub fl">— ±0.3pt</div></div>
+      <div class="kpi"><div class="kpi-label">営業利益</div><div class="kpi-value">¥180万</div><div class="kpi-sub up">▲ +12.1%</div></div>
+      <div class="kpi"><div class="kpi-label">現金残高</div><div class="kpi-value">¥820万</div><div class="kpi-sub dn">▼ −3.4%</div></div>
+      <div class="kpi"><div class="kpi-label">労働分配率</div><div class="kpi-value warn">46.7%</div><div class="kpi-sub warn">▲ 目安+1.7pt超</div></div>
+    </div>
+
+    <div class="grid-2-1">
+      <div class="card">
+        <div class="card-title">月次 PL 推移（万円）</div>
+        <div class="legend">
+          <span><span class="legend-sq" style="background:#378ADD"></span>売上高</span>
+          <span><span class="legend-sq" style="background:#1D9E75"></span>粗利</span>
+          <span><span class="legend-sq" style="background:#BA7517"></span>営業利益（折れ線）</span>
+        </div>
+        <div style="position:relative;height:210px"><canvas id="c1"></canvas></div>
+      </div>
+      <div class="card">
+        <div class="card-title">費用構成（今月）</div>
+        <div style="position:relative;height:145px"><canvas id="c2"></canvas></div>
+        <div id="cleg" style="display:flex;flex-wrap:wrap;gap:6px;margin-top:10px;font-size:11px;color:var(--text2)"></div>
+      </div>
+    </div>
+
+    <div class="grid-1-1">
+      <div class="card">
+        <div class="card-title">経営健全性スコア</div>
+        <div class="health-grid" id="hg"></div>
+      </div>
+      <div class="card">
+        <div class="card-title">AIアラート</div>
+        <div class="alert-list">
+          <div class="alert-row"><span class="alert-dot" style="background:#E24B4A"></span>労働分配率46.7%。業種目安（45%）を超えています</div>
+          <div class="alert-row"><span class="alert-dot" style="background:#E24B4A"></span>現金が月商の0.66ヶ月分。目安1ヶ月分を下回っています</div>
+          <div class="alert-row"><span class="alert-dot" style="background:#1D9E75"></span>粗利率38.5%は業種平均を+3.2pt上回っています</div>
+          <div class="alert-row"><span class="alert-dot" style="background:#BA7517"></span>売掛金回収が前月より5日遅延しています</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-title">CSVデータ取込（TKC / freee / 弥生 対応）</div>
+      <div class="csv-label">試算表CSVをここに貼り付けてください</div>
+      <textarea id="csvInput" placeholder="勘定科目,今月金額,前月金額&#10;売上高,12400000,11460000&#10;売上原価,7630000,7100000&#10;人件費,2300000,2260000&#10;..."></textarea>
+      <button class="csv-btn" onclick="parseCSV()">読み込む</button>
+    </div>
+  </div>
+
+  <!-- ===== TAB 2 ===== -->
+  <div id="t2" style="display:none">
+    <div class="card" style="margin-bottom:1rem">
+      <div class="card-title">シミュレーション条件</div>
+      <div class="slider-row"><span class="slider-label">月次売上成長率</span><input type="range" id="sr" min="-5" max="10" value="3" step="1" oninput="upF()"><span class="slider-val" id="srv">+3%</span></div>
+      <div class="slider-row"><span class="slider-label">粗利率</span><input type="range" id="gm" min="25" max="55" value="38" step="1" oninput="upF()"><span class="slider-val" id="gmv">38%</span></div>
+      <div class="slider-row" style="margin-bottom:0"><span class="slider-label">月次固定費</span><input type="range" id="fc" min="150" max="450" value="297" step="1" oninput="upF()"><span class="slider-val" id="fcv">297万</span></div>
+    </div>
+
+    <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-bottom:1rem">
+      <div class="kpi"><div class="kpi-label">6ヶ月後 予測現金</div><div class="kpi-value" id="fca" style="font-size:18px">—</div><div class="kpi-sub" id="fcas"> </div></div>
+      <div class="kpi"><div class="kpi-label">年間 予測営業利益</div><div class="kpi-value" id="fop" style="font-size:18px">—</div><div class="kpi-sub" id="fops"> </div></div>
+      <div class="kpi"><div class="kpi-label">期末 予測純利益</div><div class="kpi-value" id="fni" style="font-size:18px">—</div><div class="kpi-sub" id="fnis"> </div></div>
+      <div class="kpi"><div class="kpi-label">資金ショート</div><div class="kpi-value" id="frsk" style="font-size:16px">—</div><div class="kpi-sub fl">12ヶ月以内</div></div>
+    </div>
+
+    <div class="card" style="margin-bottom:1rem">
+      <div class="card-title">現金残高予測（万円）</div>
+      <div class="legend"><span><span class="legend-sq" style="background:#378ADD"></span>現金残高</span><span><span style="display:inline-block;width:18px;height:2px;background:#E24B4A;vertical-align:middle;margin-right:3px"></span>危険ライン</span></div>
+      <div style="position:relative;height:200px"><canvas id="c3"></canvas></div>
+    </div>
+    <div class="card">
+      <div class="card-title">月次営業利益予測（万円）</div>
+      <div class="legend"><span><span class="legend-sq" style="background:#1D9E75"></span>黒字月</span><span><span class="legend-sq" style="background:#E24B4A"></span>赤字月</span></div>
+      <div style="position:relative;height:180px"><canvas id="c4"></canvas></div>
+    </div>
+  </div>
+
+  <!-- ===== TAB 3 ===== -->
+  <div id="t3" style="display:none">
+    <div class="grid-3" style="margin-bottom:1rem">
+      <div class="card"><div class="card-title">決算月</div><select id="fy" onchange="upT()" style="font-size:15px;font-weight:600;background:transparent;border:none;color:var(--text);width:100%"><option value="3">3月</option><option value="6">6月</option><option value="9">9月</option><option value="12">12月</option></select></div>
+      <div class="card"><div class="card-title">前期 法人税等（万円）</div><input id="pc" type="number" value="500" oninput="upT()" style="font-size:18px;font-weight:600;border:none;background:transparent;color:var(--text);width:100%"></div>
+      <div class="card"><div class="card-title">前期 消費税（万円）</div><input id="pv" type="number" value="450" oninput="upT()" style="font-size:18px;font-weight:600;border:none;background:transparent;color:var(--text);width:100%"></div>
+    </div>
+    <div id="tlist"></div>
+    <div class="tax-total">
+      <div><div style="font-size:13px;font-weight:600;color:var(--text2)">今期 用意すべき税金合計（概算）</div><div style="font-size:11px;color:var(--text3);margin-top:2px">確定額は決算後の申告で確定します</div></div>
+      <div style="font-size:26px;font-weight:700;color:var(--text)" id="ttv">—万円</div>
+    </div>
+    <div class="card">
+      <div class="card-title">月次積立イメージ</div>
+      <div class="legend"><span><span class="legend-sq" style="background:rgba(226,74,74,0.7)"></span>実際の納付</span><span><span style="display:inline-block;width:18px;height:2px;background:#1D9E75;vertical-align:middle;margin-right:3px"></span>推奨月次積立（累計）</span></div>
+      <div style="position:relative;height:160px"><canvas id="c5"></canvas></div>
+    </div>
+  </div>
+
+  <!-- ===== TAB 4 ===== -->
+  <div id="t4" style="display:none">
+    <div style="display:flex;align-items:center;gap:10px;margin-bottom:1rem;flex-wrap:wrap">
+      <span style="font-size:12px;color:var(--text2)">業種：</span>
+      <div class="industry-btns" id="isel" style="margin-bottom:0"></div>
+    </div>
+    <div class="grid-1-1">
+      <div class="card">
+        <div class="card-title">総合スコア（業種内）</div>
+        <div style="display:flex;align-items:center;gap:18px">
+          <div style="position:relative;width:90px;height:90px;flex-shrink:0"><canvas id="cScore"></canvas></div>
+          <div>
+            <div style="font-size:36px;font-weight:700;color:var(--text)" id="scoreNum">—</div>
+            <div style="font-size:12px;color:var(--text2)" id="scoreLabel">業種内スコア</div>
+            <div style="font-size:14px;font-weight:600;margin-top:4px" id="scoreGrade">—</div>
+          </div>
+        </div>
+      </div>
+      <div class="card">
+        <div class="card-title">6指標レーダー — 自社 vs 業種優良企業</div>
+        <div class="legend"><span><span class="legend-sq" style="background:#378ADD"></span>自社</span><span><span class="legend-sq" style="background:#BA7517"></span>業種平均</span><span><span class="legend-sq" style="background:#1D9E75"></span>優良上位25%</span></div>
+        <div style="position:relative;height:155px"><canvas id="cRadar"></canvas></div>
+      </div>
+    </div>
+    <div class="card" style="margin-bottom:1rem">
+      <div class="card-title">指標別ポジション（TKC BAST参考値）</div>
+      <div id="bmBars"></div>
+      <div style="display:flex;gap:12px;font-size:10px;color:var(--text2);margin-top:8px;flex-wrap:wrap">
+        <span><span style="display:inline-block;width:10px;height:4px;background:#EF9F27;vertical-align:middle;margin-right:3px;border-radius:2px"></span>下位25%</span>
+        <span><span style="display:inline-block;width:10px;height:4px;background:#B5D4F4;vertical-align:middle;margin-right:3px;border-radius:2px"></span>平均帯</span>
+        <span><span style="display:inline-block;width:10px;height:4px;background:#9FE1CB;vertical-align:middle;margin-right:3px;border-radius:2px"></span>上位25%</span>
+        <span><span style="display:inline-block;width:10px;height:10px;background:#378ADD;border-radius:50%;vertical-align:middle;margin-right:3px"></span>自社</span>
+      </div>
+    </div>
+    <div class="card">
+      <div class="card-title">競合比較コメント</div>
+      <div id="bmComments" class="alert-list"></div>
+    </div>
+  </div>
+
+</div><!-- /app -->
+
+<script>
+// ===== DATA =====
+const MO=['4月','5月','6月','7月','8月','9月','10月','11月','12月','1月','2月','3月'];
+const SD=[980,1020,1050,1100,1080,1150,1160,1200,1240,1180,1210,1240];
+const GD=[378,393,405,424,416,443,447,462,477,455,466,477];
+const OD=[80,96,108,127,119,146,150,165,180,158,170,180];
+const CO={gp:38.5,op:14.5,labor:46.7,equity:42,current:168,cashM:0.66};
+
+const BAST={
+  '卸売業':{gp:[18,28,38],op:[2,5,10],labor:[55,65,75],equity:[15,28,42],current:[110,140,180],cashM:[0.5,0.9,1.5]},
+  '小売業':{gp:[25,35,45],op:[2,5,9],labor:[45,55,65],equity:[12,25,38],current:[100,130,165],cashM:[0.4,0.7,1.2]},
+  '製造業':{gp:[20,32,44],op:[3,7,13],labor:[50,60,70],equity:[18,32,48],current:[120,155,200],cashM:[0.6,1.0,1.7]},
+  'サービス業':{gp:[30,42,55],op:[5,10,18],labor:[40,50,60],equity:[20,35,52],current:[115,150,195],cashM:[0.5,0.9,1.4]},
+  '建設業':{gp:[20,30,42],op:[3,6,11],labor:[48,58,68],equity:[15,28,43],current:[130,165,210],cashM:[0.7,1.1,1.8]},
+  'IT・情報':{gp:[35,50,65],op:[6,12,20],labor:[35,45,55],equity:[25,42,60],current:[140,175,220],cashM:[0.6,1.0,1.6]},
+};
+const METRICS=[
+  {key:'gp',label:'粗利率',unit:'%',higher:true},
+  {key:'op',label:'営業利益率',unit:'%',higher:true},
+  {key:'labor',label:'労働分配率',unit:'%',higher:false},
+  {key:'equity',label:'自己資本比率',unit:'%',higher:true},
+  {key:'current',label:'流動比率',unit:'%',higher:true},
+  {key:'cashM',label:'現金月商倍率',unit:'ヶ月',higher:true},
+];
+
+// ===== TAB SWITCH =====
+function showTab(id,btn){
+  ['t1','t2','t3','t4'].forEach(t=>document.getElementById(t).style.display=t===id?'':'none');
+  document.querySelectorAll('.tab').forEach(b=>b.classList.remove('active'));
+  btn.classList.add('active');
+  if(id==='t2'&&!window.c3)initF();
+  if(id==='t3'&&!window.c5)initT();
+  if(id==='t4'&&!window.bmInit)initBM();
+}
+
+// ===== TAB 1 CHARTS =====
+new Chart(document.getElementById('c1'),{type:'bar',data:{labels:MO,datasets:[
+  {label:'売上高',data:SD,backgroundColor:'rgba(55,138,221,0.18)',borderColor:'#378ADD',borderWidth:1.5,order:2},
+  {label:'粗利',data:GD,backgroundColor:'rgba(29,158,117,0.18)',borderColor:'#1D9E75',borderWidth:1.5,order:2},
+  {label:'営業利益',data:OD,type:'line',borderColor:'#BA7517',borderWidth:2,pointRadius:2.5,fill:false,order:1,pointBackgroundColor:'#BA7517'}
+]},options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{display:false}},scales:{x:{ticks:{font:{size:10},autoSkip:false,maxRotation:0},grid:{display:false}},y:{ticks:{font:{size:10},callback:v=>v+'万'},grid:{color:'rgba(0,0,0,0.06)'}}}}});
+
+const CL=['売上原価','人件費','家賃','その他'];
+const CV=[62,18,5,15];
+const CC=['#378ADD','#1D9E75','#EF9F27','#888780'];
+new Chart(document.getElementById('c2'),{type:'doughnut',data:{labels:CL,datasets:[{data:CV,backgroundColor:CC,borderWidth:0}]},options:{responsive:true,maintainAspectRatio:false,cutout:'68%',plugins:{legend:{display:false}}}});
+CL.forEach((l,i)=>{document.getElementById('cleg').innerHTML+=`<span style="display:flex;align-items:center;gap:3px"><span style="width:7px;height:7px;border-radius:2px;background:${CC[i]}"></span>${l} ${CV[i]}%</span>`;});
+
+const HI=[
+  {l:'流動比率',v:168,max:300,thr:150,inv:false,u:'%'},
+  {l:'自己資本比率',v:42,max:100,thr:30,inv:false,u:'%'},
+  {l:'粗利率',v:38.5,max:60,thr:30,inv:false,u:'%'},
+  {l:'営業利益率',v:14.5,max:25,thr:5,inv:false,u:'%'},
+  {l:'労働分配率',v:46.7,max:80,thr:45,inv:true,u:'%'},
+  {l:'現金月商倍率',v:0.66,max:3,thr:1,inv:false,u:'ヶ月'},
+];
+HI.forEach(h=>{
+  const pct=Math.min(100,Math.round(h.v/h.max*100));
+  const ok=h.inv?h.v<=h.thr:h.v>=h.thr;
+  const col=ok?'#1D9E75':'#E24B4A';
+  document.getElementById('hg').innerHTML+=`<div class="health-item"><div class="h-label">${h.l}</div><div class="h-bar-wrap"><div class="h-bar" style="width:${pct}%;background:${col}"></div></div><div class="h-value" style="color:${col}">${h.v}${h.u}</div></div>`;
+});
+
+function parseCSV(){
+  const csv=document.getElementById('csvInput').value.trim();
+  if(!csv){alert('CSVを貼り付けてください');return;}
+  const lines=csv.split('\n').slice(1);
+  let sales=0,cogs=0,labor=0;
+  lines.forEach(l=>{
+    const cols=l.split(',');
+    const name=(cols[0]||'').trim();
+    const val=parseInt((cols[1]||'0').replace(/[^0-9-]/g,''))||0;
+    if(name.includes('売上高'))sales=val;
+    if(name.includes('売上原価'))cogs=val;
+    if(name.includes('人件費'))labor=val;
+  });
+  if(sales>0){
+    document.querySelector('.kpi-row .kpi:nth-child(1) .kpi-value').textContent='¥'+Math.round(sales/10000).toLocaleString()+'万';
+    if(cogs>0){const gp=Math.round((1-cogs/sales)*1000)/10;document.querySelector('.kpi-row .kpi:nth-child(2) .kpi-value').textContent=gp+'%';}
+    alert('データを反映しました！');
+  } else {alert('「売上高」の行が見つかりませんでした。');}
+}
+
+// ===== TAB 2 FORECAST =====
+let c3,c4;
+const FL=['今月','5月','6月','7月','8月','9月','10月','11月','12月','1月','2月','3月','来年4月'];
+function calcF(){
+  const g=parseInt(document.getElementById('sr').value)/100;
+  const gm=parseInt(document.getElementById('gm').value)/100;
+  const fc=parseInt(document.getElementById('fc').value);
+  const taxM={5:950,11:475};
+  let cash=820,cashA=[820],opA=[],totOp=0,risk=null;
+  for(let i=0;i<12;i++){
+    const s=Math.round(1240*Math.pow(1+g,i+1));
+    const op=Math.round(s*gm)-fc;
+    cash=Math.round(cash+op-(taxM[i+1]||0));
+    cashA.push(cash);opA.push(op);totOp+=op;
+    if(cash<0&&!risk)risk=FL[i+1];
+  }
+  return{cashA,opA,totOp,ni:Math.round(totOp*0.68),risk,danger:Math.round(1240*(1+g*6))};
+}
+function initF(){upF();}
+function upF(){
+  const g=parseInt(document.getElementById('sr').value);
+  document.getElementById('srv').textContent=(g>=0?'+':'')+g+'%';
+  document.getElementById('gmv').textContent=document.getElementById('gm').value+'%';
+  document.getElementById('fcv').textContent=parseInt(document.getElementById('fc').value).toLocaleString()+'万';
+  const d=calcF();
+  const ok6=d.cashA[6]>0,niOk=d.ni>0;
+  document.getElementById('fca').textContent='¥'+d.cashA[6].toLocaleString()+'万';
+  document.getElementById('fca').style.color=ok6?'var(--text)':'var(--red)';
+  document.getElementById('fcas').textContent=ok6?'資金余裕あり':'要注意';
+  document.getElementById('fcas').className=ok6?'kpi-sub up':'kpi-sub dn';
+  document.getElementById('fop').textContent='¥'+d.totOp.toLocaleString()+'万';
+  document.getElementById('fop').style.color=d.totOp>0?'var(--text)':'var(--red)';
+  document.getElementById('fops').textContent=d.totOp>0?'黒字予測':'赤字警戒';
+  document.getElementById('fops').className=d.totOp>0?'kpi-sub up':'kpi-sub dn';
+  document.getElementById('fni').textContent='¥'+d.ni.toLocaleString()+'万';
+  document.getElementById('fni').style.color=niOk?'var(--text)':'var(--red)';
+  document.getElementById('fnis').textContent=niOk?'（法人税に注意）':'赤字予測';
+  document.getElementById('fnis').className=niOk?'kpi-sub warn':'kpi-sub dn';
+  document.getElementById('frsk').textContent=d.risk||'なし';
+  document.getElementById('frsk').style.color=d.risk?'var(--red)':'var(--green)';
+  const dl=Array(13).fill(d.danger);
+  if(c3){
+    c3.data.datasets[0].data=d.cashA;c3.data.datasets[1].data=dl;c3.update();
+    c4.data.datasets[0].data=d.opA;
+    c4.data.datasets[0].backgroundColor=d.opA.map(v=>v>=0?'rgba(29,158,117,0.7)':'rgba(226,74,74,0.7)');
+    c4.update();
+  }else{
+    c3=new Chart(document.getElementById('c3'),{type:'line',data:{labels:FL,datasets:[
+      {data:d.cashA,borderColor:'#378ADD',backgroundColor:'rgba(55,138,221,0.1)',borderWidth:2,pointRadius:3,fill:true},
+      {data:dl,borderColor:'#E24B4A',borderWidth:1.5,borderDash:[5,4],pointRadius:0,fill:false}
+    ]},options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{display:false}},scales:{x:{ticks:{font:{size:10},autoSkip:false,maxRotation:0},grid:{display:false}},y:{ticks:{font:{size:10},callback:v=>v+'万'},grid:{color:'rgba(0,0,0,0.06)'}}}}});
+    c4=new Chart(document.getElementById('c4'),{type:'bar',data:{labels:FL.slice(1),datasets:[{data:d.opA,backgroundColor:d.opA.map(v=>v>=0?'rgba(29,158,117,0.7)':'rgba(226,74,74,0.7)'),borderWidth:0}]},options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{display:false}},scales:{x:{ticks:{font:{size:10},autoSkip:false,maxRotation:0},grid:{display:false}},y:{ticks:{font:{size:10},callback:v=>v+'万'},grid:{color:'rgba(0,0,0,0.06)'}}}}});
+  }
+}
+
+// ===== TAB 3 TAX =====
+let c5;
+function mLabel(b,o){return((b-1+o)%12+1)+'月';}
+function initT(){upT();}
+function upT(){
+  const fy=parseInt(document.getElementById('fy').value);
+  const cp=parseInt(document.getElementById('pc').value)||0;
+  const vp=parseInt(document.getElementById('pv').value)||0;
+  const cM=Math.round(cp*0.5),vM=vp>=48?Math.round(vp*0.5):0,cF=Math.round(cp*1.05),vF=Math.round(vp*1.05);
+  const midM=mLabel(fy,8),finM=mLabel(fy,2);
+  const items=[
+    {m:midM,name:'法人税等 中間申告・納付',desc:'前期実績の50%を予定申告',amt:cM,col:'#185FA5'},
+    vM>0?{m:midM,name:'消費税 中間申告・納付',desc:'前期48万円超のため発生',amt:vM,col:'#0F6E56'}:null,
+    {m:finM,name:'法人税等 確定申告・納付',desc:'当期予測（前期比×1.05で試算）',amt:cF,col:'#185FA5'},
+    {m:finM,name:'消費税 確定申告・納付',desc:'中間分控除後の確定試算額',amt:vF-vM,col:'#0F6E56'},
+  ].filter(Boolean);
+  let total=0;
+  document.getElementById('tlist').innerHTML='';
+  items.forEach(it=>{
+    total+=it.amt;
+    document.getElementById('tlist').innerHTML+=`<div class="tax-item"><div class="tax-month">${it.m}</div><div class="tax-info"><div class="tax-name">${it.name}</div><div class="tax-desc">${it.desc}</div></div><div class="tax-amount" style="color:${it.col}">¥${it.amt.toLocaleString()}万</div></div>`;
+  });
+  document.getElementById('ttv').textContent=total.toLocaleString()+'万円';
+  const pay=Array(12).fill(0);
+  items.forEach(it=>{pay[(parseInt(it.m)-4+12)%12]+=it.amt;});
+  const mr=Math.ceil(total/12),cum=pay.map((_,i)=>mr*(i+1));
+  if(c5){c5.data.datasets[0].data=pay;c5.data.datasets[1].data=cum;c5.update();}
+  else{c5=new Chart(document.getElementById('c5'),{type:'bar',data:{labels:MO,datasets:[{data:pay,backgroundColor:'rgba(226,74,74,0.7)',borderWidth:0,order:2},{data:cum,type:'line',borderColor:'#1D9E75',borderWidth:2,borderDash:[5,4],pointRadius:2,fill:false,order:1}]},options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{display:false}},scales:{x:{ticks:{font:{size:10},autoSkip:false,maxRotation:0},grid:{display:false}},y:{ticks:{font:{size:10},callback:v=>v+'万'},grid:{color:'rgba(0,0,0,0.06)'}}}}});}
+}
+
+// ===== TAB 4 BENCHMARK =====
+let cRadar,cScore;
+let selInd='サービス業';
+function initBM(){
+  window.bmInit=true;
+  const isel=document.getElementById('isel');
+  Object.keys(BAST).forEach(ind=>{
+    const b=document.createElement('button');
+    b.className='ind-btn'+(ind===selInd?' active':'');
+    b.textContent=ind;
+    b.onclick=()=>{selInd=ind;document.querySelectorAll('.ind-btn').forEach(x=>x.classList.remove('active'));b.classList.add('active');renderBM();};
+    isel.appendChild(b);
+  });
+  renderBM();
+}
+function calcScore(ind){
+  const bast=BAST[ind];let total=0,cnt=0;
+  METRICS.forEach(m=>{
+    const[lo,,hi]=bast[m.key];const v=CO[m.key];
+    const pos=(v-lo)/(hi-lo);
+    total+=Math.max(0,Math.min(1,m.higher?pos:(1-pos)));cnt++;
+  });
+  return Math.round(50+(total/cnt-0.5)*40);
+}
+function getGrade(s){
+  if(s>=65)return{label:'優良',col:'#1D9E75'};
+  if(s>=55)return{label:'良好',col:'#378ADD'};
+  if(s>=45)return{label:'平均',col:'#BA7517'};
+  return{label:'要改善',col:'#E24B4A'};
+}
+function renderBM(){
+  const bast=BAST[selInd];
+  const score=calcScore(selInd);
+  const grade=getGrade(score);
+  document.getElementById('scoreNum').textContent=score;
+  document.getElementById('scoreLabel').textContent='業種内スコア（'+selInd+'）';
+  document.getElementById('scoreGrade').textContent=grade.label;
+  document.getElementById('scoreGrade').style.color=grade.col;
+  const pct=Math.round((score-30)/40*100);
+  if(cScore){cScore.data.datasets[0].data=[pct,100-pct];cScore.data.datasets[0].backgroundColor=[grade.col,'rgba(136,135,128,0.15)'];cScore.update();}
+  else{cScore=new Chart(document.getElementById('cScore'),{type:'doughnut',data:{datasets:[{data:[pct,100-pct],backgroundColor:[grade.col,'rgba(136,135,128,0.15)'],borderWidth:0}]},options:{responsive:true,maintainAspectRatio:false,cutout:'72%',plugins:{legend:{display:false},tooltip:{enabled:false}}}});}
+  function norm(key,val){const[lo,,hi]=bast[key];return Math.round(Math.max(0,Math.min(100,(val-lo*0.7)/((hi*1.3-lo*0.7))*100)));}
+  const myData=METRICS.map(m=>norm(m.key,CO[m.key]));
+  const avgData=METRICS.map(m=>{const[lo,mid]=bast[m.key];return norm(m.key,mid);});
+  const topData=METRICS.map(m=>{const[,, hi]=bast[m.key];return norm(m.key,hi);});
+  if(cRadar){cRadar.data.datasets[0].data=myData;cRadar.data.datasets[1].data=avgData;cRadar.data.datasets[2].data=topData;cRadar.update();}
+  else{cRadar=new Chart(document.getElementById('cRadar'),{type:'radar',data:{labels:METRICS.map(m=>m.label),datasets:[{label:'自社',data:myData,borderColor:'#378ADD',backgroundColor:'rgba(55,138,221,0.15)',borderWidth:2,pointRadius:3,pointBackgroundColor:'#378ADD'},{label:'業種平均',data:avgData,borderColor:'#BA7517',backgroundColor:'transparent',borderWidth:1.5,borderDash:[4,3],pointRadius:2,pointBackgroundColor:'#BA7517'},{label:'上位25%',data:topData,borderColor:'#1D9E75',backgroundColor:'transparent',borderWidth:1.5,borderDash:[2,3],pointRadius:2,pointBackgroundColor:'#1D9E75'}]},options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{display:false}},scales:{r:{ticks:{display:false},grid:{color:'rgba(0,0,0,0.08)'},pointLabels:{font:{size:10}},min:0,max:100}}}});}
+  const bmBars=document.getElementById('bmBars');bmBars.innerHTML='';
+  METRICS.forEach(m=>{
+    const[lo,mid,hi]=bast[m.key];const v=CO[m.key];
+    const minV=lo*0.7,maxV=hi*1.4,range=maxV-minV;
+    const loP=Math.round((lo-minV)/range*100),hiP=Math.round((hi-minV)/range*100),midP=Math.round((mid-minV)/range*100);
+    const vP=Math.max(2,Math.min(97,Math.round((v-minV)/range*100)));
+    const isGood=m.higher?(v>=mid):(v<=mid);
+    const markerCol=isGood?'#378ADD':'#E24B4A';
+    const diff=m.higher?(v-mid):(mid-v);
+    bmBars.innerHTML+=`<div class="bm-row"><div class="bm-label">${m.label}</div><div class="bm-track"><div class="bm-bg"></div><div class="bm-zone" style="left:0;width:${loP}%;background:#EF9F27;opacity:.4;border-radius:4px 0 0 4px"></div><div class="bm-zone" style="left:${loP}%;width:${hiP-loP}%;background:#B5D4F4;opacity:.5"></div><div class="bm-zone" style="left:${hiP}%;right:0;background:#9FE1CB;opacity:.4;border-radius:0 4px 4px 0"></div><div class="bm-pin" style="left:${vP}%;background:${markerCol}"></div><div class="bm-mid" style="left:${midP}%"></div></div><div class="bm-val" style="color:${markerCol}">${v}${m.unit} <span style="font-size:10px;font-weight:400">(${diff>=0?'+':''}${Math.abs(diff).toFixed(1)} vs 平均)</span></div></div>`;
+  });
+  const comments=document.getElementById('bmComments');comments.innerHTML='';
+  METRICS.forEach(m=>{
+    const[lo,mid,hi]=bast[m.key];const v=CO[m.key];
+    const aboveTop=m.higher?(v>=hi):(v<=lo);
+    const aboveMid=m.higher?(v>=mid):(v<=mid);
+    const belowLow=m.higher?(v<lo):(v>hi);
+    const col=aboveTop?'#1D9E75':aboveMid?'#378ADD':belowLow?'#E24B4A':'#BA7517';
+    const icon=aboveTop?'◎':aboveMid?'○':belowLow?'✕':'△';
+    const msgs={
+      gp:aboveMid?`粗利率は業種平均を上回っています。価格競争力・仕入力が強い状態です`:`粗利率が業種平均以下。値決めや仕入コストの見直しを検討してください`,
+      op:aboveMid?`営業利益率は良好です。固定費コントロールが機能しています`:`営業利益率が平均以下。固定費の圧縮または売上拡大が急務です`,
+      labor:aboveMid?`労働分配率が高い状態。人件費が粗利を圧迫しています。生産性向上が課題です`:`労働分配率は良好。人員投資を増やしても収益を維持できる体力があります`,
+      equity:aboveMid?`自己資本比率は平均以上。財務安全性が確保されており融資でも有利です`:`自己資本が薄い状態。利益蓄積か増資で財務体質強化を検討してください`,
+      current:aboveMid?`流動比率は良好。短期の支払い能力は問題ありません`:`流動比率がやや低め。短期借入金や買掛金の管理を強化してください`,
+      cashM:v>=1?`現金残高は月商${v}ヶ月分を確保。安全水準です`:`現金が月商の${v}ヶ月分。最低1ヶ月分の確保を目指してください`,
+    };
+    comments.innerHTML+=`<div class="alert-row"><span style="font-size:13px;font-weight:600;color:${col};flex-shrink:0;min-width:16px">${icon}</span><span>${msgs[m.key]}</span></div>`;
+  });
+}
+</script>
+</body>
+</html>
