@@ -115,12 +115,15 @@
   <div class="header">
     <div class="header-left">
       <div class="firm">吉村税理士事務所 — 経営カルテ</div>
-      <div class="company">株式会社サンプル商事　2026年3月期</div>
+      <div style="display:flex;align-items:center;gap:8px">
+        <input id="companyName" value="会社名を入力してください" onclick="this.select()" style="font-size:17px;font-weight:600;border:none;background:transparent;color:var(--text);width:320px;outline:none;cursor:text" title="クリックして会社名を編集">
+        <span id="periodLabel" style="font-size:12px;color:var(--text2);white-space:nowrap"></span>
+      </div>
     </div>
     <div class="header-right">
-      <button class="period-btn active">月次</button>
-      <button class="period-btn">累計</button>
-      <button class="period-btn">前年比</button>
+      <button class="period-btn active" onclick="setPeriod('monthly',this)">最新月</button>
+      <button class="period-btn" onclick="setPeriod('cumulative',this)">累計</button>
+      <button class="period-btn" onclick="setPeriod('yoy',this)">前年比</button>
     </div>
   </div>
 
@@ -176,10 +179,19 @@
     </div>
 
     <div class="card">
-      <div class="card-title">CSVデータ取込（TKC / freee / 弥生 対応）</div>
-      <div class="csv-label">試算表CSVをここに貼り付けてください</div>
-      <textarea id="csvInput" placeholder="勘定科目,今月金額,前月金額&#10;売上高,12400000,11460000&#10;売上原価,7630000,7100000&#10;人件費,2300000,2260000&#10;..."></textarea>
-      <button class="csv-btn" onclick="parseCSV()">読み込む</button>
+      <div class="card-title">CSVデータ取込（TKC 勘定科目残高推移表 対応）</div>
+      <div id="csv-drop" style="border:1.5px dashed var(--border2);border-radius:var(--radius-lg);padding:24px;text-align:center;cursor:pointer;transition:background .15s" onclick="document.getElementById('csvFile').click()" ondragover="event.preventDefault();this.style.background='var(--bg2)'" ondragleave="this.style.background=''" ondrop="handleDrop(event)">
+        <div style="font-size:13px;font-weight:500;color:var(--text);margin-bottom:4px">クリックしてCSVファイルを選択</div>
+        <div style="font-size:12px;color:var(--text2)">またはここにドラッグ＆ドロップ</div>
+        <div style="font-size:11px;color:var(--text3);margin-top:4px">TKC「勘定科目残高推移表」のCSVに対応</div>
+      </div>
+      <input type="file" id="csvFile" accept=".csv,.CSV" style="display:none" onchange="handleFile(this)">
+      <div id="csv-status" style="font-size:12px;margin-top:8px;min-height:16px;color:var(--text2)"></div>
+      <details style="margin-top:8px">
+        <summary style="font-size:12px;color:var(--text2);cursor:pointer">テキストで直接貼り付ける場合</summary>
+        <textarea id="csvInput" style="margin-top:6px" placeholder="CSVの内容をここにペーストしてください..."></textarea>
+        <button class="csv-btn" onclick="parseCSV()">貼り付けたテキストを読み込む</button>
+      </details>
     </div>
   </div>
 
@@ -335,24 +347,223 @@ HI.forEach(h=>{
   document.getElementById('hg').innerHTML+=`<div class="health-item"><div class="h-label">${h.l}</div><div class="h-bar-wrap"><div class="h-bar" style="width:${pct}%;background:${col}"></div></div><div class="h-value" style="color:${col}">${h.v}${h.u}</div></div>`;
 });
 
+// ファイル選択・ドロップ対応
+function handleFile(input){
+  const file=input.files[0];
+  if(!file)return;
+  const reader=new FileReader();
+  reader.onload=e=>{
+    window._lastFileName=file.name;
+    document.getElementById('csv-status').textContent='読み込み中: '+file.name;
+    parseCSVText(e.target.result);
+  };
+  reader.onerror=()=>{document.getElementById('csv-status').textContent='読み込みエラー';};
+  reader.readAsText(file,'UTF-8');
+}
+function handleDrop(e){
+  e.preventDefault();
+  document.getElementById('csv-drop').style.background='';
+  const file=e.dataTransfer.files[0];
+  if(!file){return;}
+  const reader=new FileReader();
+  reader.onload=ev=>parseCSVText(ev.target.result);
+  reader.readAsText(file,'UTF-8');
+}
 function parseCSV(){
-  const csv=document.getElementById('csvInput').value.trim();
-  if(!csv){alert('CSVを貼り付けてください');return;}
-  const lines=csv.split('\n').slice(1);
-  let sales=0,cogs=0,labor=0;
-  lines.forEach(l=>{
-    const cols=l.split(',');
-    const name=(cols[0]||'').trim();
-    const val=parseInt((cols[1]||'0').replace(/[^0-9-]/g,''))||0;
-    if(name.includes('売上高'))sales=val;
-    if(name.includes('売上原価'))cogs=val;
-    if(name.includes('人件費'))labor=val;
+  const raw=document.getElementById('csvInput').value.trim();
+  if(!raw){alert('CSVをテキストエリアに貼り付けてください');return;}
+  parseCSVText(raw);
+}
+// グローバル変数：取込データを保持して切り替えに使う
+let csvKpiData = null;
+
+function parseCSVText(raw){
+  let csv = raw;
+  if(csv.charCodeAt(0)===0xFEFF) csv=csv.slice(1);
+  csv = csv.replace(/\r\n/g,'\n').replace(/\r/g,'\n');
+  const lines=csv.split('\n').filter(function(l){return l.trim();});
+  if(lines.length<2){alert('データが少なすぎます');return;}
+
+  const header=lines[0].split(',');
+
+  // 月別金額列・前年比列・累計列を特定
+  const amtCols=[], yoyCols=[], monthLabels=[];
+  let cumAmtCol=-1, cumYoyCol=-1;
+  for(let i=2;i<header.length;i++){
+    const h=(header[i]||'').trim();
+    if(h==='累計'){cumAmtCol=i; cumYoyCol=i+1; continue;}
+    if(h==='比率') continue;
+    if(h){amtCols.push(i); yoyCols.push(i+1); monthLabels.push(h); i++;}
+  }
+
+  // ファイル名から会社名取得を試みる（読み込み済みなら）
+  const fn = window._lastFileName||'';
+  if(fn && !fn.includes('勘定科目') && !fn.includes('残高')){
+    const nm = fn.replace(/\.csv$/i,'').replace(/勘定科目残高推移表/,'').trim();
+    if(nm) document.getElementById('companyName').value = nm;
+  }
+
+  // 期間ラベルを生成
+  const firstM = monthLabels[0]||'';
+  const lastM  = monthLabels[monthLabels.length-1]||'';
+  const fmtM = m => m.replace(/(\d+)\/(\d+)/,'$1年$2月');
+  document.getElementById('periodLabel').textContent =
+    firstM ? fmtM(firstM)+'〜'+fmtM(lastM) : '';
+
+  // 各科目のデータを収集
+  const pNum = s => { const c=s.replace(/[^0-9-]/g,''); return c&&c!=='-'?parseInt(c):0; };
+  const data={};
+  lines.slice(1).forEach(line=>{
+    const cols=line.split(',');
+    const code=(cols[0]||'').trim();
+    const name=(cols[1]||'').trim();
+    if(!name)return;
+    const monthly   = amtCols.map(ci=>pNum(cols[ci]||''));
+    const yoyMonthly= yoyCols.map(ci=>parseFloat((cols[ci]||'0').replace(/[^0-9.-]/g,''))||0);
+    // 最新月（右から最初の非ゼロ）
+    let latest=0, latestYoy=0;
+    for(let i=monthly.length-1;i>=0;i--){
+      if(monthly[i]!==0){latest=monthly[i]; latestYoy=yoyMonthly[i]; break;}
+    }
+    const cumAmt = cumAmtCol>=0 ? pNum(cols[cumAmtCol]||'') : monthly.reduce((a,b)=>a+b,0);
+    const cumYoy = cumYoyCol>=0 ? parseFloat((cols[cumYoyCol]||'0').replace(/[^0-9.-]/g,''))||0 : 0;
+    const entry = {name,latest,latestYoy,monthly,yoyMonthly,cumAmt,cumYoy};
+    data[code]=entry; data[name]=entry;
   });
-  if(sales>0){
-    document.querySelector('.kpi-row .kpi:nth-child(1) .kpi-value').textContent='¥'+Math.round(sales/10000).toLocaleString()+'万';
-    if(cogs>0){const gp=Math.round((1-cogs/sales)*1000)/10;document.querySelector('.kpi-row .kpi:nth-child(2) .kpi-value').textContent=gp+'%';}
-    alert('データを反映しました！');
-  } else {alert('「売上高」の行が見つかりませんでした。');}
+
+  const get =(...keys)=>{for(const k of keys){if(data[k]&&data[k].latest !==0)return data[k].latest; } return 0;};
+  const getCum=(...keys)=>{for(const k of keys){if(data[k]&&data[k].cumAmt!==0)return data[k].cumAmt;} return 0;};
+  const getYoy=(...keys)=>{for(const k of keys){if(data[k]&&data[k].latestYoy!==0)return data[k].latestYoy;} return 0;};
+  const getCumYoy=(...keys)=>{for(const k of keys){if(data[k]&&data[k].cumYoy!==0)return data[k].cumYoy;} return 0;};
+  const getMonthly=(...keys)=>{for(const k of keys){if(data[k])return data[k].monthly;} return [];};
+  const getYoyMonthly=(...keys)=>{for(const k of keys){if(data[k])return data[k].yoyMonthly;} return [];};
+
+  // 最新月データ
+  const sales    = get('4000','純売上高','4111','売上高');
+  const grossP   = get('5000','売上総利益');
+  const opProfit = get('7000','経常利益（損失）','経常利益');
+  const labor    = get('6111','給料賃金')+get('6211','専従者給与')+get('6119','法定福利費');
+  const cash     = get('1113','普通預金')+get('1111','現金')+get('1110','当座資産計');
+
+  // 累計データ
+  const salesC   = getCum('4000','純売上高','4111','売上高');
+  const grossPC  = getCum('5000','売上総利益');
+  const opProfitC= getCum('7000','経常利益（損失）','経常利益');
+  const laborC   = getCum('6111','給料賃金')+getCum('6211','専従者給与')+getCum('6119','法定福利費');
+
+  // 前年比データ（%表示）
+  const salesY   = getYoy('4000','純売上高','4111','売上高');
+  const grossPY  = getYoy('5000','売上総利益');
+  const opProfY  = getYoy('7000','経常利益（損失）','経常利益');
+  const laborY   = getYoy('6111','給料賃金');
+
+  if(sales===0&&salesC===0){alert('売上データが見つかりませんでした。');return;}
+
+  const w=v=>Math.round(v/10000);
+  const calcRates = (s,g,op,l,c) => ({
+    gpRate: s>0?Math.round(g/s*1000)/10:0,
+    opRate: s>0?Math.round(op/s*1000)/10:0,
+    laborRate: g>0?Math.round(l/g*1000)/10:0,
+    cashM: s>0?Math.round(c/s*10)/10:0
+  });
+
+  const rM = calcRates(sales,grossP,opProfit,labor,cash);
+  const rC = calcRates(salesC,grossPC,opProfitC,laborC,cash);
+
+  // グローバルに保存（setPeriodで使う）
+  window.csvKpiData = {
+    monthly:   {sales,grossP,opProfit,labor,cash,...rM},
+    cumulative:{sales:salesC,grossP:grossPC,opProfit:opProfitC,labor:laborC,cash,...rC},
+    yoy:       {salesY,grossPY,opProfY,laborY},
+    monthLabels,
+    salesM:  getMonthly('4000','純売上高','4111','売上高'),
+    gpM:     getMonthly('5000','売上総利益'),
+    opM:     getMonthly('7000','経常利益（損失）','経常利益'),
+    yoySalesM: getYoyMonthly('4000','純売上高','4111','売上高'),
+    yoyGpM:    getYoyMonthly('5000','売上総利益'),
+    yoyOpM:    getYoyMonthly('7000','経常利益（損失）','経常利益'),
+  };
+
+  // 現在の表示モードで更新
+  const activeBtn = document.querySelector('.period-btn.active');
+  const mode = activeBtn ? (activeBtn.textContent==='累計'?'cumulative':activeBtn.textContent==='前年比'?'yoy':'monthly') : 'monthly';
+  renderKpi(mode);
+
+  const st=document.getElementById('csv-status');
+  if(st) st.innerHTML='<span style="color:var(--green)">✅ 反映完了 — 売上 ¥'+w(sales)+'万 / 粗利率 '+rM.gpRate+'% / 経常利益 ¥'+w(opProfit)+'万 / 労働分配率 '+rM.laborRate+'%</span>';
+}
+
+function setPeriod(mode, btn){
+  document.querySelectorAll('.period-btn').forEach(b=>b.classList.remove('active'));
+  btn.classList.add('active');
+  if(window.csvKpiData) renderKpi(mode);
+}
+
+function renderKpi(mode){
+  const d = window.csvKpiData;
+  if(!d) return;
+  const w=v=>Math.round(v/10000);
+  const kpis=document.querySelectorAll('.kpi-row .kpi');
+
+  if(mode==='yoy'){
+    // 前年比モード（%表示）
+    const fmt=v=>v?(v>=100?'▲ ':'▼ ')+(v-100).toFixed(1)+'%':'—';
+    const cls=v=>v>100?'up':'dn';
+    kpis[0].querySelector('.kpi-value').textContent=d.yoy.salesY?d.yoy.salesY+'%':'—';
+    kpis[0].querySelector('.kpi-sub').textContent=fmt(d.yoy.salesY);
+    kpis[0].querySelector('.kpi-sub').className='kpi-sub '+(d.yoy.salesY?cls(d.yoy.salesY):'fl');
+    kpis[1].querySelector('.kpi-value').textContent=d.yoy.grossPY?d.yoy.grossPY+'%':'—';
+    kpis[1].querySelector('.kpi-sub').textContent=fmt(d.yoy.grossPY);
+    kpis[2].querySelector('.kpi-value').textContent=d.yoy.opProfY?d.yoy.opProfY+'%':'—';
+    kpis[2].querySelector('.kpi-sub').textContent=fmt(d.yoy.opProfY);
+    kpis[2].querySelector('.kpi-sub').className='kpi-sub '+(d.yoy.opProfY?cls(d.yoy.opProfY):'fl');
+    kpis[3].querySelector('.kpi-value').textContent='—';
+    kpis[3].querySelector('.kpi-sub').textContent='前年比は損益科目のみ';
+    kpis[4].querySelector('.kpi-value').textContent=d.yoy.laborY?d.yoy.laborY+'%':'—';
+    kpis[4].querySelector('.kpi-sub').textContent=fmt(d.yoy.laborY);
+    // チャート：前年比の月次推移
+    updateChart(d.yoySalesM, d.yoyGpM, d.yoyOpM, d.monthLabels, true);
+  } else {
+    const s = mode==='cumulative' ? d.cumulative : d.monthly;
+    const label = mode==='cumulative' ? '累計' : '最新月';
+    kpis[0].querySelector('.kpi-value').textContent='¥'+w(s.sales).toLocaleString()+'万';
+    kpis[0].querySelector('.kpi-sub').textContent=label;
+    kpis[0].querySelector('.kpi-sub').className='kpi-sub fl';
+    kpis[1].querySelector('.kpi-value').textContent=s.gpRate+'%';
+    kpis[1].querySelector('.kpi-sub').textContent='粗利 ¥'+w(s.grossP).toLocaleString()+'万';
+    kpis[2].querySelector('.kpi-value').textContent='¥'+w(s.opProfit).toLocaleString()+'万';
+    kpis[2].querySelector('.kpi-sub').textContent='経常利益率 '+s.opRate+'%';
+    kpis[2].querySelector('.kpi-sub').className='kpi-sub '+(s.opProfit>=0?'up':'dn');
+    kpis[3].querySelector('.kpi-value').textContent='¥'+w(s.cash).toLocaleString()+'万';
+    kpis[3].querySelector('.kpi-sub').textContent='月商の'+s.cashM+'ヶ月分';
+    kpis[3].querySelector('.kpi-sub').className='kpi-sub '+(s.cashM>=1?'up':'warn');
+    kpis[4].querySelector('.kpi-value').textContent=s.laborRate+'%';
+    kpis[4].querySelector('.kpi-value').style.color=s.laborRate>45?'var(--amber)':'var(--green)';
+    kpis[4].querySelector('.kpi-sub').textContent='人件費 ¥'+w(s.labor).toLocaleString()+'万';
+    kpis[4].querySelector('.kpi-sub').className='kpi-sub '+(s.laborRate<=45?'up':'warn');
+    // チャート：月次金額推移
+    updateChart(d.salesM, d.gpM, d.opM, d.monthLabels, false);
+  }
+}
+
+function updateChart(salesM, gpM, opM, monthLabels, isYoy){
+  if(!salesM||salesM.length===0) return;
+  const c=window.Chart&&Chart.getChart('c1');
+  if(!c) return;
+  const lbls=monthLabels.slice(0,salesM.length).map(m=>m.replace(/\d+\//,'').replace(/^0/,'')+'月');
+  c.data.labels=lbls;
+  if(isYoy){
+    c.data.datasets[0].data=salesM;
+    c.data.datasets[1].data=gpM;
+    c.data.datasets[2].data=opM;
+    c.options.scales.y.ticks.callback=v=>v+'%';
+  } else {
+    c.data.datasets[0].data=salesM.map(v=>Math.round(v/10000));
+    c.data.datasets[1].data=gpM.map(v=>Math.round(v/10000));
+    c.data.datasets[2].data=opM.map(v=>Math.round(v/10000));
+    c.options.scales.y.ticks.callback=v=>v+'万';
+  }
+  c.update();
 }
 
 // ===== TAB 2 FORECAST =====
